@@ -65,18 +65,47 @@
                                    "(display \"hi\")"))
              "out"))
         "output is captured"))
+    (testing "writing to stderr"
+      (let ([ev (dispatch reg (hash "op" "eval" "id" "3e" "session" sid
+                               "code"
+                               "(display \"e\" (current-error-port))"))])
+        (is (= (list "e") (collect ev "err")) "error output is captured")
+        (is (= '() (collect ev "out")) "error output stays out of out")
+        (is (has-token? ev "done"))
+        (is (not (has-token? ev "error")) "is not an error")))
+    (testing "writing to stdout and stderr"
+      (let ([ev (dispatch reg (hash "op" "eval" "id" "3f" "session" sid
+                               "code"
+                               "(begin (display \"o\") (display \"e\" (current-error-port)))"))])
+        (is (= (list "o") (collect ev "out")) "stdout goes to out")
+        (is (= (list "e") (collect ev "err")) "stderr goes to err")))
     (testing "raising"
       (let ([eve (dispatch reg (hash "op" "eval" "id" "4" "session" sid
                                 "code"
                                 "(car '())"))])
         (is (has-token? eve "eval-error"))
         (is (string? (hash-ref (last-of eve) "ex")) "ex is present")
+        (is (= (list (string-append (hash-ref (last-of eve) "ex") "\n")) (collect eve "err"))
+          "the error is reported in err")
         (is (= '() (collect eve "value")) "no value is reported")))
-    (testing "without a usable session"
-      (is (has-token? (dispatch reg (hash "op" "eval" "id" "5" "code" "1")) "error")
-        "no session")
+    (testing "without a session"
+      (let* ([before (length (registry-ids reg))]
+             [ev (dispatch reg (hash "op" "eval" "id" "5" "code" "(+ 1 2)"))])
+        (is (= (list "3") (collect ev "value")) "runs in a throwaway session")
+        (is (= '() (collect ev "session")) "replies carry no session")
+        (is (has-token? ev "done"))
+        (is (= before (length (registry-ids reg))) "the throwaway session is gone"))
+      (dispatch reg (hash "op" "eval" "id" "5b" "code" "(define eph-x 1)"))
+      (is (has-token? (dispatch reg (hash "op" "eval" "id" "5c" "code" "eph-x")) "eval-error")
+        "definitions don't persist between sessionless evals"))
+    (testing "without code"
+      (is (has-token? (dispatch reg (hash "op" "eval" "id" "5e" "session" sid)) "no-code")
+        "missing code")
+      (is (has-token? (dispatch reg (hash "op" "eval" "id" "5f")) "no-code")
+        "missing code and session"))
+    (testing "with an unknown session"
       (is (has-token? (dispatch reg (hash "op" "eval" "id" "6" "session" "nope" "code" "1"))
-           "error")
+           "unknown-session")
         "unknown session"))))
 
 (deftest dispatch-load-file-test
@@ -88,6 +117,9 @@
                              "(define lf-a 10)\n(+ lf-a 5)"))])
       (is (= (list "15") (collect lf "value")) "reports the value of the last form")
       (is (has-token? lf "done")))
+    (is (= (list "4")
+         (collect (dispatch reg (hash "op" "load-file" "id" "lf5" "file" "(+ 2 2)")) "value"))
+      "works without a session")
     (is (= (list "10")
          (collect (dispatch reg (hash "op" "eval" "id" "lf2" "session" sid "code" "lf-a"))
            "value"))
@@ -173,7 +205,9 @@
 
 (deftest dispatch-close-test
   (testing "close"
-    (is (has-token? (dispatch reg (hash "op" "close" "id" "9" "session" sid)) "done"))
+    (let ([cl (dispatch reg (hash "op" "close" "id" "9" "session" sid))])
+      (is (has-token? cl "session-closed"))
+      (is (has-token? cl "done")))
     (is (not (member sid
               (hash-ref (car (dispatch reg (hash "op" "ls-sessions" "id" "10")))
                 "sessions")))
@@ -184,4 +218,5 @@
     (let ([unk (dispatch reg (hash "op" "frobnicate" "id" "11"))])
       (is (has-token? unk "unknown-op"))
       (is (has-token? unk "error"))
+      (is (= "frobnicate" (hash-ref (car unk) "op")) "echoes the op")
       (is (= "11" (hash-ref (car unk) "id")) "echoes the request id"))))

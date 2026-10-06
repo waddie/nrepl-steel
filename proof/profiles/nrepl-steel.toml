@@ -1,0 +1,43 @@
+# proof profile for nrepl-steel. Runs the installed nrepl-steel on PATH, so
+# reinstall (forge install . && ./build.sh) before checking a change.
+#
+#   proof run proof/profiles/nrepl-steel.toml
+#
+# Steel can't report the port of a listener bound to port 0, so this uses a
+# fixed one.
+name = "nrepl-steel"
+homepage = "https://github.com/waddie/nrepl-steel"
+
+[launch]
+command = ["nrepl-steel", "127.0.0.1:47888", "--no-port-file"]
+port-pattern = 'nREPL server listening on [^:]+:(\d+)'
+
+[snippets.value]
+code = "(+ 1 2)"
+value = "3"
+
+[snippets.stdout]
+code = '(display "proof")'
+out = "proof"
+
+[snippets.stderr]
+code = '(display "proof" (current-error-port))'
+err = "proof"
+
+[snippets.throw]
+code = '(error "proof")'
+
+[snippets.define]
+code = "(define proof-answer 42)"
+use = "proof-answer"
+value = "42"
+
+# Each session is a separate engine.
+[snippets.session-state]
+code = "(define proof-marker 'proof-marker)"
+use = "proof-marker"
+value = "'proof-marker"
+
+[snippets.multiple]
+code = "1 2"
+values = ["1", "2"]

@@ -63,9 +63,12 @@
   (define new-id (registry-clone! reg))
   (list (respond req (hash "new-session" new-id "status" (done-status)))))
 
-;; Clojure-style unknown-op uses status [error unknown-op done].
+;; Clojure-style unknown-op uses status [error unknown-op done], and echoes the op so
+;; clients (Calva) can name it in their error message.
 (define (op-unknown reg req)
-  (list (respond req (hash "status" (done-status "error" "unknown-op")))))
+  (define op (hash-try-get req "op"))
+  (define fields (hash "status" (done-status "error" "unknown-op")))
+  (list (respond req (if op (hash-insert fields "op" op) fields))))
 
 (define describe-ops
   (hash "clone" (hash) "describe" (hash) "eval" (hash)
@@ -98,14 +101,16 @@
                       "status"
                       (done-status)))))
 
-;; Shared core for eval and load-file: validate session + payload, then run `code` in
+;; Shared core for eval and load-file: validate payload + session, then run `code` in
 ;; the session and shape the result. `missing-token` names the absent-payload error so
-;; eval reports "no-code" and load-file reports "no-file".
+;; eval reports "no-code" and load-file reports "no-file". A request without a session
+;; runs in a throwaway one, as in the reference nREPL; Calva's connect handshake relies
+;; on it.
 (define (run-code-op reg req code missing-token)
   (define session (hash-try-get req "session"))
   (cond
-    [(not session) (list (respond req (hash "status" (done-status "error" "no-session"))))]
     [(not code) (list (respond req (hash "status" (done-status "error" missing-token))))]
+    [(not session) (eval-responses req (registry-eval-ephemeral reg code))]
     [(not (registry-get reg session))
       (list (respond req (hash "status" (done-status "error" "unknown-session"))))]
     [else (eval-responses req (registry-eval reg session code))]))
@@ -120,23 +125,36 @@
 (define (op-load-file reg req)
   (run-code-op reg req (hash-try-get req "file") "no-file"))
 
+;; A one-response list carrying `text` under `key`, or '() when there's no text.
+(define (output-responses req key text)
+  (if (> (string-length text) 0) (list (respond req (hash key text))) '()))
+
 ;; Turn an evaluator result hash into the ordered response list: batched out, batched
-;; err, one value per form, then a terminating status (eval-error when it raised).
+;; err, one value per form, then a terminating status (eval-error when it raised). An
+;; eval-error also puts the error text in err, since that's what users see in the REPL
+;; and what CIDER checks to decide whether a request failed.
+;;
+;; Each part is built in its own `define` before the `append`. Steel 0.8.3 miscompiles
+;; a primitive call (append, list, vector) inside a module when one argument is an `if`
+;; containing a call and a later argument is also a call: the `if` yields its else
+;; branch and the later argument's result is shifted. With the parts inline here, any
+;; eval that wrote to stderr crashed the reply.
 (define (eval-responses req r)
-  (define out (hash-ref r 'out))
-  (define err (hash-ref r 'err))
-  (append
-    (if (> (string-length out) 0) (list (respond req (hash "out" out))) '())
-    (if (> (string-length err) 0) (list (respond req (hash "err" err))) '())
-    (map (lambda (v) (respond req (hash "value" v))) (hash-ref r 'value))
-    (list
-      (if (equal? (hash-ref r 'status) 'error)
-        (respond req (hash "ex" (hash-ref r 'ex)
-                      "root-ex"
-                      (hash-ref r 'ex)
-                      "status"
-                      (done-status "eval-error")))
-        (respond req (hash "status" (done-status)))))))
+  (define failed (equal? (hash-ref r 'status) 'error))
+  (define out-resps (output-responses req "out" (hash-ref r 'out)))
+  (define err-resps (output-responses req "err" (hash-ref r 'err)))
+  (define ex-resps
+    (if failed (output-responses req "err" (string-append (hash-ref r 'ex) "\n")) '()))
+  (define value-resps (map (lambda (v) (respond req (hash "value" v))) (hash-ref r 'value)))
+  (define final
+    (if failed
+      (respond req (hash "ex" (hash-ref r 'ex)
+                    "root-ex"
+                    (hash-ref r 'ex)
+                    "status"
+                    (done-status "eval-error")))
+      (respond req (hash "status" (done-status)))))
+  (append out-resps err-resps ex-resps value-resps (list final)))
 
 (define (op-close reg req)
   (define session (hash-try-get req "session"))

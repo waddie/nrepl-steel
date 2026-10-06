@@ -32,7 +32,7 @@ but an eval already running cannot be aborted.
 
 ## Installation
 
-Requires Steel 0.8.2 (`steel` on PATH) and
+Requires Steel 0.8.3 (`steel` on PATH) and
 [Forge](https://github.com/mattwparas/steel) (`forge` on PATH).
 
 The evaluation backend is a native dylib: `forge` fetches a prebuilt one per
@@ -50,11 +50,13 @@ This makes `nrepl-steel` available as a command and lets any Scheme script load
 the library with `(require "nrepl-steel/nrepl-server/server.scm")`.
 
 From a local checkout you must build + install the dylib yourself (it goes to
-`$STEEL_HOME/native`, default `~/.steel/native`):
+`$STEEL_HOME/native`, default `~/.steel/native`). Run `forge install` first: it
+downloads the latest release's dylib over whatever is there, so `./build.sh` has
+to come after it.
 
 ```sh
-./build.sh                  # cargo build --release + install libnrepl_steel_engine
 forge install /path/to/nrepl-steel
+./build.sh                  # cargo build --release + install libnrepl_steel_engine
 ```
 
 ## Usage

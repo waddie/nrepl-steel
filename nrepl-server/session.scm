@@ -20,6 +20,7 @@
   registry-clone!
   registry-get
   registry-eval
+  registry-eval-ephemeral
   registry-complete
   registry-info
   registry-close!
@@ -80,6 +81,16 @@
   (define s (registry-get reg id))
   (unless s (error "registry-eval: unknown session" id))
   ((Evaluator-eval (Registry-evaluator reg)) (Session-state s) code))
+
+;; Evaluate code in a throwaway backend state that's never registered, for a request
+;; that names no session. The state is closed even if the eval raises.
+(define (registry-eval-ephemeral reg code)
+  (define evaluator (Registry-evaluator reg))
+  (define state ((Evaluator-init evaluator)))
+  (dynamic-wind
+    (lambda () void)
+    (lambda () ((Evaluator-eval evaluator) state code))
+    (lambda () ((Evaluator-close evaluator) state))))
 
 ;; Completion candidates for `prefix` in session `id`: a list of (name type) pairs.
 ;; Raises if the session is unknown, like registry-eval.

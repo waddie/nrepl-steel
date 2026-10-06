@@ -5,25 +5,25 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.8"
+version = "0.3.0"
 edition = "2024"
 repository = "https://github.com/waddie/nrepl-steel"
 license = "MIT"
 
 [workspace.dependencies]
-# Steel FFI. Pinned to the exact git rev the installed `steel 0.8.2` was built
-# from, so the abi_stable dylib boundary matches the host runtime. (Same rev
-# nrepl.hx locks to — that crate already loads cleanly into this steel.)
+# Steel FFI. Pinned to the exact git rev the host `steel` is built from, so the
+# abi_stable dylib boundary matches the runtime that loads it. Keep it in step
+# with nrepl.hx's lock too, since both dylibs can load into the same host.
 steel-core = {
   git = "https://github.com/mattwparas/steel.git",
-  rev = "363768e23f58b7212b12b6e0e903887f9aa631cf",
-  version = "0.8.2",
+  rev = "8ed1cbbf7eb4aa9b07a4bf8245e7f42103ec617e",
+  version = "0.8.3",
   features = ["dylibs", "sync"]
 }
 steel-derive = {
   git = "https://github.com/mattwparas/steel.git",
-  rev = "363768e23f58b7212b12b6e0e903887f9aa631cf",
-  version = "0.8.2"
+  rev = "8ed1cbbf7eb4aa9b07a4bf8245e7f42103ec617e",
+  version = "0.8.3"
 }
 
 [profile.release]
