@@ -41,3 +41,14 @@ value = "'proof-marker"
 [snippets.multiple]
 code = "1 2"
 values = ["1", "2"]
+
+[snippets.completion]
+code = "displ"
+value = "displayln"
+
+[snippets.lookup]
+code = "displayln"
+
+# No sleep snippet: interrupt can't stop a running eval yet (it always answers
+# session-idle), so the interrupt.* and robust.* checks that need one are
+# skipped.

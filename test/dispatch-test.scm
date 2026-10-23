@@ -174,14 +174,20 @@
            (and (hash? info) (equal? (hash-ref info "name") "map")))
         "returns an info dict naming the symbol")
       (is (string? (hash-ref (hash-ref (car lk) "info") "doc")) "the info carries a doc"))
-    (is (has-token? (dispatch reg (hash "op" "info" "id" "k2" "session" sid "sym" "map"))
-         "done")
-      "the info op is an alias for lookup")
+    (let ([info (dispatch reg (hash "op" "info" "id" "k2" "session" sid "sym" "map"))])
+      (is (has-token? info "done"))
+      (is (equal? (hash-ref (car info) "name") "map")
+        "info puts the metadata at the top level of the reply"))
     (is (has-token? (dispatch reg (hash "op" "lookup" "id" "k3" "session" sid
                                    "sym"
                                    "totally-unbound-xyz"))
          "no-info")
       "an unbound symbol reports no-info")
+    (is (has-token? (dispatch reg (hash "op" "info" "id" "k6" "session" sid
+                                   "symbol"
+                                   "totally-unbound-xyz"))
+         "no-info")
+      "info takes the symbol as symbol too")
     (testing "rejected requests"
       (is (has-token? (dispatch reg (hash "op" "lookup" "id" "k4" "session" sid)) "error")
         "missing sym")

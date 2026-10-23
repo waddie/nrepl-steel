@@ -40,9 +40,10 @@
     [(equal? op "ls-sessions") (op-ls-sessions reg req)]
     [(equal? op "interrupt") (op-interrupt reg req)]
     [(equal? op "completions") (op-completions reg req)]
-    ;; `lookup` (nREPL) and `info` (cider) are the same symbol-metadata query.
-    [(equal? op "lookup") (op-lookup reg req)]
-    [(equal? op "info") (op-lookup reg req)]
+    ;; `lookup` (nREPL) and `info` (cider) are the same symbol-metadata query, but
+    ;; info puts the metadata at the top level of the reply.
+    [(equal? op "lookup") (op-lookup reg req (lambda (info) (hash "info" info)))]
+    [(equal? op "info") (op-lookup reg req (lambda (info) info))]
     [else (op-unknown reg req)]))
 
 ;; --- response construction -------------------------------------------------
@@ -185,11 +186,12 @@
       (list (respond req (hash "completions" candidates "status" (done-status))))]))
 
 ;; lookup/info: symbol metadata for `sym` in the session. The backend returns a
-;; string->string hash (name/type/doc + arglists-str/arglists) ready to be the
-;; response `info` field; an unbound symbol yields the `no-info` status token.
-(define (op-lookup reg req)
+;; string->string hash (name/type/doc + arglists-str/arglists), which `shape` turns
+;; into the reply's fields; an unbound symbol yields the `no-info` status token.
+;; Calva, Conjure and vim-fireplace send info's symbol as `symbol` instead.
+(define (op-lookup reg req shape)
   (define session (hash-try-get req "session"))
-  (define sym (hash-try-get req "sym"))
+  (define sym (or (hash-try-get req "sym") (hash-try-get req "symbol")))
   (cond
     [(not session) (list (respond req (hash "status" (done-status "error" "no-session"))))]
     [(not sym) (list (respond req (hash "status" (done-status "error" "no-symbol"))))]
@@ -198,7 +200,7 @@
     [else
       (define info (registry-info reg session sym))
       (if info
-        (list (respond req (hash "info" info "status" (done-status))))
+        (list (respond req (hash-insert (shape info) "status" (done-status))))
         (list (respond req (hash "status" (done-status "no-info")))))]))
 
 ;; Interrupt is queued-only/best-effort (Phase 1 finding). In the synchronous registry
